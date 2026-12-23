@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1b2a">
+<link rel="manifest" href="/manifest.json">
+<title>Jarvis</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#0d1b2a;color:#e8f4f8;font:18px/1.5 system-ui,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:16px}
+#nucleo{width:44px;height:44px;border-radius:50%;border:6px double #5ce1e6;box-shadow:0 0 16px #5ce1e6}
+.pensando{animation:p .8s infinite alternate}
+@keyframes p{to{box-shadow:0 0 36px #ffc857;border-color:#ffc857}}
+h1{margin:0;font-weight:300;font-size:28px}
+main{flex:1;overflow-y:auto;padding:0 16px;display:flex;flex-direction:column;gap:12px}
+p{margin:0;max-width:80%;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{align-self:flex-end;background:#1f3a54;padding:10px 14px;border-radius:14px 14px 2px 14px}
+.model{border-left:3px solid #5ce1e6;padding-left:12px}
+.erro{color:#ffc857}
+form{display:flex;gap:8px;padding:16px}
+input,button{font:inherit;padding:12px 16px;border-radius:10px;border:1px solid #31597a;background:#132a40;color:inherit}
+input{flex:1;min-width:0}
+button{background:#5ce1e6;color:#0d1b2a}
+</style>
+</head>
+<body>
+<header><div id="nucleo"></div><h1>Jarvis</h1></header>
+<main id="chat"><p class="model">Às suas ordens. Em que posso ajudar?</p></main>
+<form id="form">
+<input id="msg" placeholder="Escreva sua mensagem" autocomplete="off" required>
+<button>Enviar</button>
+</form>
+<script>
+const historico = [];
+let senha = '';
+function mostrar(tipo, texto) {
+  const p = document.createElement('p');
+  p.className = tipo;
+  p.textContent = texto;
+  chat.append(p);
+  p.scrollIntoView();
+}
+form.onsubmit = async e => {
+  e.preventDefault();
+  const text = msg.value.trim();
+  const botao = form.querySelector('button');
+  if (!text || botao.disabled) return;
+  if (!senha) senha = prompt('Senha do Jarvis:') || '';
+  msg.value = '';
+  mostrar('user', text);
+  historico.push({ role: 'user', text });
+  botao.disabled = true;
+  nucleo.className = 'pensando';
+  try {
+    const r = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha, historico }) });
+    const d = await r.json();
+    if (!r.ok) {
+      if (r.status === 401) senha = '';
+      throw new Error(d.erro);
+    }
+    historico.push({ role: 'model', text: d.resposta });
+    mostrar('model', d.resposta);
+  } catch (err) {
+    historico.pop();
+    msg.value = text;
+    mostrar('erro', err.message);
+  }
+  botao.disabled = false;
+  nucleo.className = '';
+};
+</script>
+</body>
+</html>
