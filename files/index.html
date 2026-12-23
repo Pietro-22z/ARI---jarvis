@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1b2a">
+<link rel="manifest" href="/manifest.json">
+<title>ARI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#0d1b2a;color:#e8f4f8;font:18px/1.5 system-ui,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:16px}
+#nucleo{width:44px;height:44px;border-radius:50%;border:6px double #5ce1e6;box-shadow:0 0 16px #5ce1e6}
+.pensando{animation:p .8s infinite alternate}
+@keyframes p{to{box-shadow:0 0 36px #ffc857;border-color:#ffc857}}
+h1{margin:0;font-weight:300;font-size:28px}
+main{flex:1;overflow-y:auto;padding:0 16px;display:flex;flex-direction:column;gap:12px}
+p{margin:0;max-width:80%;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{align-self:flex-end;background:#1f3a54;padding:10px 14px;border-radius:14px 14px 2px 14px}
+.model{border-left:3px solid #5ce1e6;padding-left:12px}
+.erro{color:#ffc857}
+form{display:flex;gap:8px;padding:16px}
+label{margin-left:auto;font-size:14px;display:flex;gap:6px}
+a{color:#5ce1e6}
+#msg,button{font:inherit;padding:12px 16px;border-radius:10px;border:1px solid #31597a;background:#132a40;color:inherit}
+#msg{flex:1;min-width:0}
+button{background:#5ce1e6;color:#0d1b2a}
+</style>
+</head>
+<body>
+<header><div id="nucleo"></div><h1>ARI</h1><label><input type="checkbox" id="lembrar"> Lembrar neste aparelho</label></header>
+<main id="chat"><p class="model">Às suas ordens. Em que posso ajudar?</p></main>
+<form id="form">
+<input id="msg" placeholder="Escreva sua mensagem" autocomplete="off" required>
+<button>Enviar</button>
+<button type="button" id="mic">Ativar voz</button>
+</form>
+<script>
+const historico = [];
+const APPS = { youtube: 'https://www.youtube.com', spotify: 'https://open.spotify.com', notion: 'https://www.notion.so', whatsapp: 'https://wa.me/', instagram: 'https://www.instagram.com', g1: 'https://g1.globo.com', onefootball: 'https://onefootball.com' };
+let senha = '', ouvindo = false, falando = false, ocupada = false, acordadaAte = 0, rec;
+try { senha = localStorage.getItem('senha') || ''; lembrar.checked = !!senha; } catch {}
+lembrar.onchange = () => {
+  try { lembrar.checked && senha ? localStorage.setItem('senha', senha) : localStorage.removeItem('senha'); } catch {}
+};
+const botao = form.querySelector('button');
+const limpar = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+function mostrar(tipo, texto) {
+  const p = document.createElement('p');
+  p.className = tipo;
+  p.textContent = texto;
+  chat.append(p);
+  p.scrollIntoView();
+  return p;
+}
+// Enquanto fala, o microfone fica desligado para ela não ouvir a própria voz
+function falar(texto) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(texto.replace(/[*#_`]/g, ''));
+  u.lang = 'pt-BR';
+  falando = true;
+  rec?.abort();
+  u.onend = u.onerror = () => { falando = false; acordadaAte = Date.now() + 60000; escutar(); };
+  speechSynthesis.speak(u);
+}
+function responder(texto) {
+  mostrar('model', texto);
+  falar(texto);
+}
+function abrirApp(texto) {
+  const t = limpar(texto);
+  const nome = Object.keys(APPS).find(n => new RegExp('\\b(abra|abre|abrir)\\b.*\\b' + n + '\\b').test(t.replace('one football', 'onefootball')));
+  if (!nome) return false;
+  window.open(APPS[nome], '_blank', 'noopener');
+  const a = document.createElement('a');
+  a.href = APPS[nome];
+  a.target = '_blank';
+  a.textContent = 'Tocar para abrir ' + nome;
+  mostrar('model', '').append(a);
+  falar('Se não abrir sozinho, toque no link, senhor.');
+  return true;
+}
+async function enviar(text) {
+  if (!text || ocupada) return;
+  mostrar('user', text);
+  if (abrirApp(text)) return;
+  if (!senha) senha = prompt('Senha da ARI:') || '';
+  ocupada = botao.disabled = true;
+  nucleo.className = 'pensando';
+  historico.push({ role: 'user', text });
+  try {
+    const r = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha, historico }) });
+    const d = await r.json();
+    if (!r.ok) {
+      if (r.status === 401) { senha = ''; try { localStorage.removeItem('senha'); } catch {} }
+      throw new Error(d.erro);
+    }
+    lembrar.onchange();
+    historico.push({ role: 'model', text: d.resposta });
+    responder(d.resposta);
+  } catch (err) {
+    historico.pop();
+    mostrar('erro', err.message);
+  }
+  ocupada = botao.disabled = false;
+  nucleo.className = '';
+}
+form.onsubmit = e => {
+  e.preventDefault();
+  const text = msg.value.trim();
+  if (ocupada) return;
+  msg.value = '';
+  enviar(text);
+};
+
+function ouviu(frase) {
+  const t = limpar(frase);
+  if (/acorda.*(ari|harry|ali)|papai chegou/.test(t)) {
+    acordadaAte = Date.now() + 60000;
+    return responder('Bem-vindo de volta, senhor! Sistema ligado. Bora?');
+  }
+  const chamou = /^(ari|harry)\b/.test(t);
+  if (!chamou && Date.now() > acordadaAte) return;
+  if (/\b(dormir|pode descansar)\b/.test(t)) { responder('Até mais, senhor.'); acordadaAte = 0; return; }
+  enviar(frase.replace(/^(ari|harry)\b[,\s]*/i, ''));
+}
+function escutar() {
+  if (!ouvindo || falando) return;
+  try { rec.start(); } catch {}
+}
+mic.onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return mostrar('erro', 'Este navegador não reconhece voz. Tente no Chrome.');
+  ouvindo = !ouvindo;
+  mic.textContent = ouvindo ? 'Desativar voz' : 'Ativar voz';
+  if (!ouvindo) { rec.abort(); return; }
+  if (!senha) senha = prompt('Senha da ARI:') || '';
+  if (!rec) {
+    rec = new SR();
+    rec.lang = 'pt-BR';
+    rec.onresult = e => ouviu(e.results[e.results.length - 1][0].transcript.trim());
+    rec.onend = () => setTimeout(escutar, 500);
+    rec.onerror = e => {
+      if (e.error === 'not-allowed') { ouvindo = false; mic.textContent = 'Ativar voz'; mostrar('erro', 'Libere o microfone nas permissões do site.'); }
+    };
+  }
+  falar('Voz ativada, senhor.');
+  navigator.wakeLock?.request('screen').catch(() => {});
+};
+</script>
+</body>
+</html>
