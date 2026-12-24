@@ -156,8 +156,33 @@ mic.onclick = () => {
   if (!rec) {
     rec = new SR();
     rec.lang = 'pt-BR';
-    rec.onresult = e => ouviu(e.results[e.results.length - 1][0].transcript.trim());
-    rec.onend = () => setTimeout(escutar, 500);
+    rec.continuous = true;
+    rec.interimResults = true;
+    // Junta os pedaços e só envia depois de 2 segundos de silêncio
+    let guardado = '', frase = '', enviados = 0, total = 0, espera;
+    rec.onresult = e => {
+      if (falando || !ouvindo) return;
+      total = e.results.length;
+      let atual = '';
+      for (const r of [...e.results].slice(enviados)) {
+        const parte = r[0].transcript.trim();
+        atual = parte.toLowerCase().startsWith(atual.toLowerCase()) ? parte : atual + ' ' + parte;
+      }
+      frase = (guardado + ' ' + atual).trim();
+      msg.value = frase;
+      clearTimeout(espera);
+      espera = setTimeout(() => {
+        const pronta = frase;
+        enviados = total;
+        guardado = frase = msg.value = '';
+        ouviu(pronta);
+      }, 2000);
+    };
+    rec.onend = () => {
+      guardado = frase;
+      enviados = total = 0;
+      setTimeout(escutar, 300);
+    };
     rec.onerror = e => {
       if (e.error === 'not-allowed') { ouvindo = false; mic.textContent = 'Ativar voz'; mostrar('erro', 'Libere o microfone nas permissões do site.'); }
     };
