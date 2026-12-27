@@ -72,6 +72,17 @@ function responder(texto) {
 async function comandoPC(texto) {
   const t = limpar(texto).replace(/[.!?]+$/, '').replace(/^((senhor|ari|ei|por favor)[,\s]+)+/, '');
   const musica = '(a |essa )?(musica|faixa|som)';
+  if (/^(pule|pula|passa)\b.*(anuncio|propaganda)/.test(t)) {
+    const resposta = await new Promise(ok => {
+      const ouvir = e => { if (e.source === window && e.data?.ariPulou) fim(e.data.ariPulou); };
+      const fim = v => { window.removeEventListener('message', ouvir); ok(v); };
+      window.addEventListener('message', ouvir);
+      setTimeout(() => fim('sem'), 3000);
+      window.postMessage('ARI_PULAR', location.origin);
+    });
+    responder({ sim: 'Apertei o botão de pular, senhor.', nao: 'Não achei o botão de pular agora, senhor.', sem: 'A extensão não respondeu, senhor. Ela está instalada?' }[resposta]);
+    return true;
+  }
   let pedido, busca;
   if (new RegExp('^(pule|pula|passa|proxima|troca)\\b.*(musica|faixa)').test(t)) pedido = { acao: 'proxima' };
   else if (/^(volta|volte)\b.*(musica|faixa)|^(musica|faixa) anterior/.test(t)) pedido = { acao: 'anterior' };
