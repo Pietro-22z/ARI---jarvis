@@ -69,8 +69,30 @@ function responder(texto) {
   mostrar('model', texto);
   falar(texto);
 }
+async function comandoPC(texto) {
+  const t = limpar(texto).replace(/[.!?]+$/, '').replace(/^((senhor|ari|ei|por favor)[,\s]+)+/, '');
+  const musica = '(a |essa )?(musica|faixa|som)';
+  let pedido, busca;
+  if (new RegExp('^(pule|pula|passa|proxima|troca)\\b.*(musica|faixa)').test(t)) pedido = { acao: 'proxima' };
+  else if (/^(volta|volte)\b.*(musica|faixa)|^(musica|faixa) anterior/.test(t)) pedido = { acao: 'anterior' };
+  else if (new RegExp('^(pause|pausa|pare|para|continue|continua|toca|toque|solta) ' + musica).test(t)) pedido = { acao: 'tocar' };
+  else if (/^(aumenta|aumente)\b.*(volume|som)/.test(t)) pedido = { acao: 'mais' };
+  else if (/^(abaixa|abaixe|diminui|diminua)\b.*(volume|som)/.test(t)) pedido = { acao: 'menos' };
+  else if (/^(muta|mute|silencia|silencie)\b/.test(t)) pedido = { acao: 'mudo' };
+  else if ((busca = t.match(/^(?:pesquisa|pesquise|procura|procure)\s+(.+?)(?:\s+no\s+(google|youtube))?$/))) pedido = { acao: busca[2] || 'google', termo: busca[1] };
+  else if (/^(abra |abre )?(uma )?nova aba/.test(t)) pedido = { acao: 'google', termo: '' };
+  else return false;
+  try {
+    const r = await fetch('http://localhost:4321/abrir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error();
+    responder('Feito, senhor.');
+  } catch {
+    responder('Não consegui, senhor. Reinicie o ajudante no PC.');
+  }
+  return true;
+}
 async function abrirApp(texto) {
-  const m = texto.trim().match(/^(?:abra|abre|abrir)\s+(?:(?:o|a)\s+)?(.+?)[.!?]*$/i);
+  const m = texto.trim().match(/^(?:(?:senhor|ari|pare|ei|por favor|pode)[,\s]+)*(?:abra|abre|abrir)\s+(?:(?:o|a)\s+)?(.+?)(?:\s+(?:por favor|pra mim|para mim))?[.!?]*$/i);
   if (!m) return false;
   // Primeiro tenta o ajudante do PC
   try {
@@ -101,6 +123,7 @@ async function enviar(text) {
     try { localStorage.setItem('memoria', JSON.stringify(memoria)); } catch {}
     return responder(lembre ? 'Anotado, senhor.' : 'Memória apagada, senhor.');
   }
+  if (await comandoPC(text)) return;
   if (await abrirApp(text)) return;
   if (!senha) senha = prompt('Senha da ARI:') || '';
   ocupada = botao.disabled = true;
@@ -108,7 +131,7 @@ async function enviar(text) {
   historico.push({ role: 'user', text });
   try {
     const r = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha, historico, memoria }) });
-    const d = await r.json();
+    const d = await r.json().catch(() => { throw new Error('O servidor está reiniciando ou acordando (erro ' + r.status + '). Tente de novo em um minuto, senhor.'); });
     if (!r.ok) {
       if (r.status === 401) { senha = ''; try { localStorage.removeItem('senha'); } catch {} }
       throw new Error(d.erro);
