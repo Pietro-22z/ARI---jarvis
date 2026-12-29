@@ -38,7 +38,7 @@ button{background:#5ce1e6;color:#0d1b2a}
 <script>
 const historico = [];
 const APPS = { youtube: 'https://www.youtube.com', spotify: 'https://open.spotify.com', notion: 'https://www.notion.so', whatsapp: 'https://wa.me/', instagram: 'https://www.instagram.com', g1: 'https://g1.globo.com', onefootball: 'https://onefootball.com' };
-let senha = '', ouvindo = false, falando = false, ocupada = false, acordadaAte = 0, rec;
+let nivel = '', senha = '', ouvindo = false, falando = false, ocupada = false, acordadaAte = 0, rec;
 try { senha = localStorage.getItem('senha') || ''; lembrar.checked = !!senha; } catch {}
 lembrar.onchange = () => {
   try { lembrar.checked && senha ? localStorage.setItem('senha', senha) : localStorage.removeItem('senha'); } catch {}
@@ -94,7 +94,7 @@ async function comandoPC(texto) {
   else if (/^(abra |abre )?(uma )?nova aba/.test(t)) pedido = { acao: 'google', termo: '' };
   else return false;
   try {
-    const r = await fetch('http://localhost:4321/abrir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido), signal: AbortSignal.timeout(10000) });
+    const r = await fetch('http://localhost:4321/abrir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...pedido, senha }), signal: AbortSignal.timeout(10000) });
     if (!r.ok) throw new Error();
     responder('Feito, senhor.');
   } catch {
@@ -107,7 +107,7 @@ async function abrirApp(texto) {
   if (!m) return false;
   // Primeiro tenta o ajudante do PC
   try {
-    const r = await fetch('http://localhost:4321/abrir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: m[1] }), signal: AbortSignal.timeout(20000) });
+    const r = await fetch('http://localhost:4321/abrir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha, nome: m[1] }), signal: AbortSignal.timeout(20000) });
     const d = await r.json();
     if (d.aberto) { responder('Abrindo ' + d.aberto + ', senhor.'); return true; }
   } catch {}
@@ -123,13 +123,39 @@ async function abrirApp(texto) {
   falar('Se não abrir sozinho, toque no link, senhor.');
   return true;
 }
+// Descobre se quem entrou é o senhor ou um convidado
+async function entrar() {
+  if (nivel) return true;
+  if (!senha) senha = prompt('Senha da ARI:') || '';
+  try {
+    const r = await fetch('/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha }) });
+    const d = await r.json();
+    if (!r.ok) {
+      if (r.status === 401) { senha = ''; try { localStorage.removeItem('senha'); } catch {} }
+      throw new Error(d.erro);
+    }
+    nivel = d.nivel;
+    lembrar.onchange();
+    return true;
+  } catch (err) {
+    mostrar('erro', err.message);
+    return false;
+  }
+}
 async function enviar(text) {
   if (!text || ocupada) return;
   mostrar('user', text);
+  if (/^(sair|trocar de usu[aá]rio)[.!]?$/i.test(text)) {
+    try { localStorage.removeItem('senha'); } catch {}
+    return location.reload();
+  }
+  if (!(await entrar())) return;
+  const dono = nivel === 'senhor';
   let memoria = [];
-  try { memoria = JSON.parse(localStorage.getItem('memoria')) || []; } catch {}
+  try { if (dono) memoria = JSON.parse(localStorage.getItem('memoria')) || []; } catch {}
   const lembre = text.match(/^(?:lembre|lembra|anote)\s+(?:que\s+|de\s+)?(.+)/i);
   if (lembre || /esque[cç]a tudo/i.test(text)) {
+    if (!dono) return responder('A memória é só do dono.');
     memoria = lembre ? [...memoria, lembre[1]].slice(-30) : [];
     try { localStorage.setItem('memoria', JSON.stringify(memoria)); } catch {}
     return responder(lembre ? 'Anotado, senhor.' : 'Memória apagada, senhor.');
