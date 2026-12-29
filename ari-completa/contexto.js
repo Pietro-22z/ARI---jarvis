@@ -24,14 +24,14 @@ const agenda = async () => {
   return d.results.map(p => '- ' + Object.values(p.properties).find(v => v.type === 'title').title.map(t => t.plain_text).join('')).join('\n') || 'Nenhum compromisso hoje.';
 };
 
-export async function contexto(pergunta) {
+export async function contexto(pergunta, dono) {
   const t = pergunta.toLowerCase();
   const resumo = /bom dia|resumo do dia/.test(t);
   const pedidos = [
     [/tempo|clima|temperatura|chuva|chover/, 'Clima', clima],
     [/not[ií]cia|manchete|g1/, 'Manchetes do G1', () => manchetes('https://g1.globo.com/rss/g1/')],
     [/flamengo|meng[aã]o|futebol|jogo/, 'Notícias do Flamengo', () => manchetes('https://news.google.com/rss/search?q=Flamengo&hl=pt-BR&gl=BR&ceid=BR:pt-419')],
-    [/agenda|compromisso/, 'Agenda de hoje', agenda]
+    ...(dono ? [[/bom dia|agenda|compromisso/, 'Agenda de hoje', agenda]] : [])
   ].filter(([regex]) => resumo || regex.test(t));
   const partes = await Promise.all(pedidos.map(async ([, nome, buscar]) => {
     try { return `${nome}:\n${await buscar()}`; } catch (e) { console.error(nome, e.message); return `${nome}: indisponível agora.`; }
